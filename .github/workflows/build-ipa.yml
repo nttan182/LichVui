@@ -1,0 +1,44 @@
+# Build file LichVui.ipa trên máy Mac đám mây của GitHub (không cần Mac thật).
+# Tải file .ipa ở mục Actions → lần chạy mới nhất → Artifacts, rồi cài bằng Sideloadly.
+name: Build IPA
+
+on:
+  workflow_dispatch:        # bấm "Run workflow" để build bằng tay
+  push:
+    branches: [main]        # tự build mỗi khi bạn sửa code
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài XcodeGen và tạo project
+        run: |
+          brew install xcodegen
+          xcodegen
+
+      - name: Build (chưa ký)
+        run: |
+          xcodebuild -project LichVui.xcodeproj -target LichVui \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Gắn quyền App Group (để Sideloadly giữ lại khi ký)
+        run: |
+          APP=build/Release-iphoneos/LichVui.app
+          codesign -f -s - --entitlements Widget/LichVuiWidget.entitlements "$APP/PlugIns/LichVuiWidget.appex"
+          codesign -f -s - --entitlements App/LichVui.entitlements "$APP"
+
+      - name: Đóng gói IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/LichVui.app Payload/
+          zip -qry LichVui.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LichVui-ipa
+          path: LichVui.ipa
